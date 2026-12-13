@@ -1,126 +1,91 @@
 # Simple HTTP Load Balancer
 
-A lightweight HTTP load balancer inspired by HAProxy but with minimal functionality. This project provides a simple yet effective way to distribute HTTP traffic across multiple backend servers.
+A small Node.js HTTP reverse proxy that selects a backend for each incoming request, forwards the request with `http-proxy`, and reports basic traffic statistics in the console. Its default configuration listens on port `8080` and routes between two local backends on ports `3000` and `3001`.
 
-## Features
+This is a learning project, not a production load balancer. It has no TLS listener, authentication, configuration schema validation, or automated test suite. The `least-connections` option is based on cumulative request counts rather than active connections; `ip-hash` is not implemented.
 
-- HTTP request distribution across multiple backend servers
-- Multiple load balancing algorithms (round-robin, least-connections, weighted)
-- Health checking to detect and avoid unhealthy backends
-- Request tracking and statistics
-- Configurable via JSON configuration file
-- Color-coded console output for easy monitoring
+## Features in the current code
 
-## Installation
+- Round-robin and weighted round-robin backend selection.
+- A simplified least-requests selector.
+- Optional periodic HTTP health checks; unhealthy backends are omitted from selection and requests return `503` when none are available.
+- Per-backend counters and periodic process-level request/error/latency output.
+- JSON configuration and a `--config` command-line option.
+- A `--help` option and small local backend helpers for manual proxy demos.
 
-```bash
-npm install
+## Request flow
+
+```mermaid
+flowchart LR
+  client[HTTP client] --> listener[Node HTTP listener\nport from config]
+  listener --> selector[Backend selector]
+  health[Periodic health checker] -->|health state| selector
+  selector --> proxy[http-proxy]
+  proxy --> backend1[Backend A]
+  proxy --> backend2[Backend B]
+  listener --> stats[In-memory request stats]
+  stats --> logs[Console summary]
+  config[JSON config] --> listener
+  config --> selector
+  config --> health
 ```
 
-## Usage
+`index.js` loads a JSON configuration through `lib/config.js` and starts `lib/server.js`. The server creates backend state, connects health-check changes to that state, selects among healthy entries via `lib/balancer.js`, proxies the original request, and records aggregate and per-backend counters. The health checker sends GET requests to each backend's configured health path and changes state after the configured consecutive success/failure thresholds.
 
-Start the load balancer with default configuration:
+## Requirements
 
-```bash
+- Node.js
+- npm
+
+## Install and run
+
+```sh
+npm install
 npm start
 ```
 
-Use a custom configuration file:
+The default configuration in `config/default.json` uses port `8080`, round-robin, a 30-second proxy timeout, two local backends, health checks at `/health`, and console statistics every minute. Start the included backend helpers in a second terminal before sending traffic:
 
-```bash
+```sh
+npm run test-backends
+```
+
+Then visit `http://localhost:8080`. The helper servers listen on ports `3000` and `3001`, answer `/health`, and identify which backend handled a request. Stop the helpers and load balancer with Ctrl+C.
+
+To use a different configuration file:
+
+```sh
 node index.js --config ./config/custom.json
 ```
 
-Specify a custom port:
-
-```bash
-node index.js --port 9090
-```
+Set the listener port in that JSON file. Although the CLI parser advertises `--port`, `index.js` does not apply the parsed override, so `node index.js --port 9090` still uses the config file's `port`.
 
 ## Configuration
 
-The load balancer is configured using a JSON file. Here's an example configuration:
+`config/default.json` is the working example:
 
-```json
-{
-  "port": 8080,
-  "algorithm": "round-robin",
-  "timeout": 30000,
-  "backends": [
-    {
-      "url": "http://localhost:3000",
-      "weight": 1
-    },
-    {
-      "url": "http://localhost:3001",
-      "weight": 2
-    }
-  ],
-  "healthCheck": {
-    "enabled": true,
-    "path": "/health",
-    "interval": 10000,
-    "timeout": 5000,
-    "unhealthyThreshold": 2,
-    "healthyThreshold": 2
-  },
-  "stats": {
-    "enabled": true,
-    "interval": 60000
-  }
-}
-```
+| Key | Purpose |
+|---|---|
+| `port` | Incoming HTTP listener port |
+| `algorithm` | `round-robin`, `weighted`, or `least-connections` (implemented as least cumulative requests) |
+| `timeout` | Proxy timeout passed to `http-proxy` |
+| `backends` | Backend URL and optional weight for each target |
+| `healthCheck.enabled` | Set `false` to disable periodic checks |
+| `healthCheck.path` | GET path used for backend checks |
+| `healthCheck.interval` / `timeout` | Check cadence and per-check timeout in milliseconds |
+| `healthCheck.unhealthyThreshold` / `healthyThreshold` | Consecutive results required to change health state |
+| `stats.enabled` / `interval` | Enable console summaries and set their interval in milliseconds |
 
-### Configuration Options
+Each backend should return a 2xx response from the configured health path. Configuration is parsed as JSON but is not validated against a schema. If the configured file is missing, the loader attempts to create a default file at that path; malformed or unreadable configuration falls back to in-memory defaults.
 
-- `port`: The port the load balancer listens on
-- `algorithm`: Load balancing algorithm (round-robin, least-connections, weighted)
-- `timeout`: Timeout for proxied requests in milliseconds
-- `backends`: Array of backend servers
-  - `url`: URL of the backend server
-  - `weight`: Weight for weighted algorithms (default: 1)
-- `healthCheck`: Health check configuration
-  - `enabled`: Enable/disable health checks
-  - `path`: Path to check on backend servers
-  - `interval`: Interval between health checks in milliseconds
-  - `timeout`: Timeout for health check requests
-  - `unhealthyThreshold`: Number of consecutive failures before marking a backend as unhealthy
-  - `healthyThreshold`: Number of consecutive successes before marking a backend as healthy
-- `stats`: Statistics configuration
-  - `enabled`: Enable/disable statistics
-  - `interval`: Interval for printing statistics in milliseconds
+## Development and test helpers
 
-## Testing
-
-To test the load balancer, you can run multiple backend servers on different ports. For example, using simple HTTP servers:
-
-In one terminal:
-```bash
-npx http-server -p 3000
-```
-
-In another terminal:
-```bash
-npx http-server -p 3001
-```
-
-Then start the load balancer:
-```bash
-npm start
-```
-
-Now you can access http://localhost:8080 in your browser, and the load balancer will distribute requests between your backend servers.
-
-## Architecture
-
-The load balancer consists of several components:
-
-1. **HTTP Server**: Accepts incoming requests and forwards them to backend servers
-2. **Balancer**: Implements load balancing algorithms to select the appropriate backend
-3. **Health Checker**: Monitors backend servers to detect failures
-4. **Stats Collector**: Tracks statistics about requests and responses
-5. **Config Loader**: Loads and validates configuration
+- `npm run test-backends` starts two sample HTTP servers; it is a demo helper, not a test suite.
+- `test/test-server.js [port] [name]` starts one sample backend.
+- `npm test` is a placeholder in `package.json` and exits with “no test specified.”
+- The `ip-hash` branch in the selector references an unimplemented function; do not configure it.
 
 ## License
 
-MIT
+`package.json` declares MIT, but a separate LICENSE file is not present. Add or verify the license text with the repository owner before relying on that metadata for reuse.
+
