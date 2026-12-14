@@ -4,7 +4,7 @@ A lightweight HTTP load balancer inspired by HAProxy but with minimal functional
 
 ## Live Demo
 
-- **Application:** https://aahan-load-balancer-demo.onrender.com
+- **Singapore preview:** https://aahan-load-balancer-asia.onrender.com`r`n- **Existing demo:** https://aahan-load-balancer-demo.onrender.com
 - **Support:** [aahantrikha19@gmail.com](mailto:aahantrikha19@gmail.com)
 
 This free demo bundles sample upstreams in one service. It demonstrates request distribution and is not a production multi-service load balancer.
