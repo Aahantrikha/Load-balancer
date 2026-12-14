@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: aahan-load-balancer-asia
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci
+    startCommand: node start-demo.js
+    healthCheckPath: /health
