@@ -2,6 +2,13 @@
 
 A lightweight HTTP load balancer inspired by HAProxy but with minimal functionality. This project provides a simple yet effective way to distribute HTTP traffic across multiple backend servers.
 
+## Live Demo
+
+- **Application:** https://aahan-load-balancer-demo.onrender.com
+- **Support:** [aahantrikha19@gmail.com](mailto:aahantrikha19@gmail.com)
+
+This free demo bundles sample upstreams in one service. It demonstrates request distribution and is not a production multi-service load balancer.
+
 ## Features
 
 - HTTP request distribution across multiple backend servers
